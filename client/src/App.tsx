@@ -9,6 +9,7 @@ import DetailPage from "@/pages/DetailPage";
 import SearchPage from "@/pages/SearchPage";
 import WatchPage from "@/pages/WatchPage";
 import WatchHistoryPage from "@/pages/WatchHistoryPage";
+import FavoritesPage from "@/pages/FavoritesPage";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -26,6 +27,7 @@ function Router() {
       <Route path={"/title/:kind/:id"} component={DetailPage} />
       <Route path={"/watch/:kind/:id"} component={WatchPage} />
       <Route path={"/history"} component={WatchHistoryPage} />
+      <Route path={"/favorites"} component={FavoritesPage} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

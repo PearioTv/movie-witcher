@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Clock3, History, Play, Trash2, X } from "lucide-react";
+import { Clock3, History, Play, X } from "lucide-react";
 import { Link } from "wouter";
 import SiteHeader from "@/components/SiteHeader";
 import { type MediaKind, type WatchHistoryEntry, clearWatchHistory, imageUrl, readWatchHistory, removeWatchHistory } from "@/lib/stremio";
@@ -23,7 +23,7 @@ export default function WatchHistoryPage() {
   const visible = useMemo(() => filter === "all" ? entries : entries.filter((entry) => entry.kind === filter), [entries, filter]);
 
   function remove(entry: WatchHistoryEntry) {
-    removeWatchHistory(entry.id, entry.kind);
+    removeWatchHistory(entry.id, entry.kind, entry);
   }
 
   function clearAll() {
@@ -31,13 +31,13 @@ export default function WatchHistoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#f4f0e9]" dir={dir}>
+    <div className="mw-app" dir={dir}>
       <SiteHeader />
       <main className="history-page">
         <div className="history-page__inner">
           <header className="history-header">
             <div className="history-heading"><span className="history-heading__icon"><History size={21} /></span><div><p className="eyebrow">{t("history.eyebrow")}</p><h1>{t("history.title")}</h1><p>{entries.length} {t("history.items")}</p></div></div>
-            <div className="history-actions"><button type="button" className="history-action history-action--muted" onClick={() => entries[0] && remove(entries[0])} disabled={!entries.length}><Trash2 size={14} /> {t("history.removeItems")}</button><button type="button" className="history-action" onClick={clearAll} disabled={!entries.length}>{t("history.clearAll")}</button></div>
+            <div className="history-actions"><button type="button" className="history-action" onClick={clearAll} disabled={!entries.length}>{t("history.clearAll")}</button></div>
           </header>
           <div className="history-tabs" role="tablist" aria-label={t("history.filterLabel")}>{(["all", "movie", "series"] as Filter[]).map((value) => <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)} className={filter === value ? "history-tab history-tab--active" : "history-tab"}>{value === "all" ? t("history.all") : value === "movie" ? t("history.movies") : t("history.tvShows")}</button>)}</div>
           {visible.length > 0 ? <div className="history-grid">{visible.map((entry) => <HistoryCard key={`${entry.kind}-${entry.id}-${entry.season || 0}-${entry.episode || 0}`} entry={entry} t={t} language={locale} onRemove={() => remove(entry)} />)}</div> : <div className="history-empty"><History size={30} /><h2>{t("history.emptyTitle")}</h2><p>{t("history.emptyDesc")}</p><Link href="/discover/movies" className="hero-primary-action"><Play size={15} fill="currentColor" /> {t("home.startDiscover")}</Link></div>}

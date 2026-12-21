@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Loader2, Search } from "lucide-react";
-import { Link, useParams } from "wouter";
+import { Link, useParams, useSearch } from "wouter";
 import SiteHeader from "@/components/SiteHeader";
 import MediaCard from "@/components/MediaCard";
 import { Button } from "@/components/ui/button";
-import { type MediaItem, type MediaKind, getCatalog } from "@/lib/stremio";
+import { type MediaItem, type MediaKind, getAnimeCatalog, getCatalog } from "@/lib/stremio";
 import { useLocale } from "@/contexts/LocaleContext";
 
 type SortMode = "popular" | "rating" | "recent";
@@ -12,14 +12,18 @@ type SortMode = "popular" | "rating" | "recent";
 export default function DiscoverPage() {
   const { mode } = useParams<{ mode?: string }>();
   const { dir, t } = useLocale();
-  const queryKind = new URLSearchParams(window.location.search).get("type");
-  const kind: MediaKind = mode === "series" || queryKind === "series" ? "series" : "movie";
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  const queryKind = params.get("type");
+  const anime = mode === "anime";
+  const catalog = params.get("catalog") === "year" ? "year" : params.get("catalog") === "imdbRating" ? "imdbRating" : "top";
+  const kind: MediaKind = anime || mode === "series" || queryKind === "series" ? "series" : "movie";
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [sort, setSort] = useState<SortMode>("popular");
-  const [genre, setGenre] = useState("all");
+  const [genre, setGenre] = useState(params.get("genre") || "all");
   const [year, setYear] = useState("all");
 
   useEffect(() => {
@@ -27,8 +31,8 @@ export default function DiscoverPage() {
     setLoading(true);
     setError("");
     setItems([]);
-    setGenre("all");
-    getCatalog(kind).then((data) => {
+    setGenre(params.get("genre") || "all");
+    (anime ? getAnimeCatalog() : getCatalog(kind, { catalog, genre: params.get("genre") || undefined })).then((data) => {
       if (active) setItems(data);
     }).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : t("discover.failed"));
@@ -36,7 +40,7 @@ export default function DiscoverPage() {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [kind]);
+  }, [kind, anime, catalog, search]);
 
   const genres = useMemo(() => {
     const values = new Set(items.flatMap((item) => item.genres || []));
@@ -66,7 +70,7 @@ export default function DiscoverPage() {
     if (loadingMore) return;
     setLoadingMore(true);
     try {
-      const next = await getCatalog(kind, { skip: items.length });
+      const next = await getCatalog(kind, { skip: items.length, catalog, genre: params.get("genre") || undefined });
       setItems((current) => {
         const existing = new Set(current.map((item) => item.id));
         return [...current, ...next.filter((item) => !existing.has(item.id))];
@@ -78,11 +82,11 @@ export default function DiscoverPage() {
     }
   }
 
-  const title = kind === "series" ? t("discover.seriesTitle") : t("discover.moviesTitle");
-  const label = kind === "series" ? t("nav.series") : t("nav.movies");
+  const title = anime ? t("nav.anime") : kind === "series" ? t("discover.seriesTitle") : t("discover.moviesTitle");
+  const label = anime ? t("nav.anime") : kind === "series" ? t("nav.series") : t("nav.movies");
 
   return (
-    <div className="min-h-screen bg-[#10100f] text-[#f4f0e9]" dir={dir}>
+    <div className="mw-app" dir={dir}>
       <SiteHeader />
       <main className="discover-page">
         <div className="discover-page__backdrop" aria-hidden="true" />
@@ -93,12 +97,11 @@ export default function DiscoverPage() {
               <h1 className="mt-4 font-display text-4xl font-bold tracking-[-0.075em] text-[#f6f0e8] sm:text-6xl">{title}</h1>
               <p className="mt-4 max-w-2xl text-sm leading-7 text-[#aaa7a0] sm:text-base">{t("discover.desc")}</p>
             </div>
-            <Link href="/search" className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-[#b7b3ad] transition hover:text-[#e33b2f]"><Search size={15} /> {t("discover.searchLink")}</Link>
+            <Link href="/search" className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-[#b7b3ad] transition hover:text-[#8b5cf6]"><Search size={15} /> {t("discover.searchLink")}</Link>
           </div>
           <div className="discover-filters mt-9">
             <FilterSelect label={t("discover.sort")} value={sort} onChange={(value) => setSort(value as SortMode)} options={[{ value: "popular", label: t("discover.popular") }, { value: "rating", label: t("discover.highestRated") }, { value: "recent", label: t("discover.recent") }]} />
             <FilterSelect label={t("discover.genre")} value={genre} onChange={setGenre} options={[{ value: "all", label: t("discover.allGenres") }, ...genres.map((value) => ({ value, label: value }))]} />
-            <FilterSelect label={t("discover.country")} value="all" onChange={() => undefined} options={[{ value: "all", label: t("discover.allCountries") }]} />
             <FilterSelect label={t("discover.year")} value={year} onChange={setYear} options={[{ value: "all", label: t("discover.allYears") }, ...years.map((value) => ({ value, label: value }))]} />
           </div>
         </section>
@@ -109,7 +112,7 @@ export default function DiscoverPage() {
           {!loading && error && <div className="search-empty"><div><p className="search-empty__index">{t("discover.errorEyebrow")}</p><h2>{t("discover.failedTitle")}</h2><p>{error}</p></div></div>}
           {!loading && !error && !visibleItems.length && <div className="search-empty"><div><p className="search-empty__index">{t("discover.emptyEyebrow")}</p><h2>{t("discover.emptyTitle")}</h2><p>{t("discover.emptyDesc")}</p></div></div>}
           {!loading && visibleItems.length > 0 && <div className="media-grid">{visibleItems.map((item, index) => <MediaCard key={`${item.id}-${index}`} item={item} kind={kind} priority={index < 6} />)}</div>}
-          {!loading && !error && items.length > 0 && <div className="mt-12 flex justify-center"><Button type="button" variant="ghost" onClick={loadMore} disabled={loadingMore} className="load-more-button">{loadingMore ? <Loader2 size={15} className="animate-spin" /> : null}{loadingMore ? t("discover.loadingMore") : t("discover.loadMore")} <ChevronDown size={15} /></Button></div>}
+          {!loading && !error && !anime && items.length > 0 && <div className="mt-12 flex justify-center"><Button type="button" variant="ghost" onClick={loadMore} disabled={loadingMore} className="load-more-button">{loadingMore ? <Loader2 size={15} className="animate-spin" /> : null}{loadingMore ? t("discover.loadingMore") : t("discover.loadMore")} <ChevronDown size={15} /></Button></div>}
         </section>
       </main>
     </div>

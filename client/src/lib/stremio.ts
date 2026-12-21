@@ -32,6 +32,10 @@ export type MediaItem = {
   genre?: string[];
   country?: string;
   originalLanguage?: string;
+  originalTitle?: string;
+  releaseDate?: string;
+  director?: string[];
+  trailerKey?: string;
   originCountry?: string[];
   inProduction?: boolean;
   status?: string;
@@ -75,6 +79,7 @@ const CINEMETA_URL = "https://v3-cinemeta.strem.io";
 const translationCache = new Map<string, string>();
 const castPhotoCache = new Map<string, string | undefined>();
 const catalogCache = new Map<string, { expiresAt: number; value: MediaItem[] }>();
+const metaCache = new Map<string, { expiresAt: number; value: Promise<MediaItem> }>();
 const CATALOG_CACHE_TTL = 90_000;
 
 async function request<T>(path: string): Promise<T> {
@@ -98,15 +103,16 @@ export function isUsableMediaItem(item?: Partial<MediaItem>): item is MediaItem 
   return Boolean(item?.name?.trim() && (item.imdb_id || item.id) && imageUrl(item.poster));
 }
 
-export async function getCatalog(kind: MediaKind, options: { skip?: number; genre?: string } = {}): Promise<MediaItem[]> {
+export async function getCatalog(kind: MediaKind, options: { skip?: number; genre?: string; catalog?: "top" | "year" | "imdbRating" } = {}): Promise<MediaItem[]> {
+  const catalog = options.catalog || "top";
   const extras = [
     options.genre ? `genre=${encodeURIComponent(options.genre)}` : "",
     options.skip ? `skip=${options.skip}` : "",
   ].filter(Boolean);
-  const cacheKey = `catalog:${kind}:${extras.join("/")}`;
+  const cacheKey = `catalog:${kind}:${catalog}:${extras.join("&")}`;
   const cached = catalogCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const data = await request<{ metas?: MediaItem[] }>(`/catalog/${kind}/top${extras.length ? `/${extras.join("/")}` : ""}.json`);
+  const data = await request<{ metas?: MediaItem[] }>(`/catalog/${kind}/${catalog}${extras.length ? `/${extras.join("&")}` : ""}.json`);
   const value = (data.metas ?? []).map(normalizeCatalogItem).filter(isUsableMediaItem);
   catalogCache.set(cacheKey, { expiresAt: Date.now() + CATALOG_CACHE_TTL, value });
   return value;
@@ -154,9 +160,12 @@ export async function getKDramaCatalog(): Promise<MediaItem[]> {
 
 export async function getAnimeCatalog(): Promise<MediaItem[]> {
   const animationCatalog = await getCatalog("series", { genre: "Animation" }).catch(() => []);
-  return animationCatalog
-    .filter((item) => isUsableMediaItem(item) && item.type === "series" && item.genres?.some((genre) => genre.toLowerCase() === "animation") && /japan/i.test(item.country || ""))
-    .slice(0, 14);
+  const candidates = animationCatalog.filter((item) => item.type === "series" && item.genres?.some((genre) => genre.toLowerCase() === "animation")).slice(0, 24);
+  const enriched = await Promise.all(candidates.map(async (item) => {
+    if (item.country || item.originalLanguage || item.originCountry?.length) return item;
+    return getMeta("series", item.imdb_id || item.id).catch(() => item);
+  }));
+  return enriched.filter((item) => isUsableMediaItem(item) && (item.originalLanguage === "ja" || /japan|\bjp\b/i.test(`${item.country || ""} ${(item.originCountry || []).join(" ")}`))).slice(0, 20);
 }
 
 async function getTmdbMeta(kind: MediaKind, imdbId: string): Promise<Partial<MediaItem> | null> {
@@ -172,6 +181,18 @@ async function getTmdbMeta(kind: MediaKind, imdbId: string): Promise<Partial<Med
 
 export async function getMeta(kind: MediaKind, id: string): Promise<MediaItem> {
   const [metaId] = decodeURIComponent(id).split(":");
+  const key = `${kind}:${metaId}`;
+  const cached = metaCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const value = fetchMeta(kind, metaId).catch((error) => {
+    metaCache.delete(key);
+    throw error;
+  });
+  metaCache.set(key, { expiresAt: Date.now() + 300_000, value });
+  return value;
+}
+
+async function fetchMeta(kind: MediaKind, metaId: string): Promise<MediaItem> {
   const [data, tmdb] = await Promise.all([
     request<{ meta?: MediaItem }>(`/meta/${kind}/${metaId}.json`).catch(() => ({ meta: undefined })),
     getTmdbMeta(kind, metaId),
@@ -259,8 +280,22 @@ export function mediaPath(item: MediaItem, fallbackKind: MediaKind = "movie"): s
   return `/watch/${kind}/${encodeURIComponent(id)}`;
 }
 
-export function playerId(item: MediaItem): string {
-  return item.tmdb_id || item.tmdbId || item.id;
+const FAVORITES_KEY = "mw-favorites";
+
+export function readFavorites(): MediaItem[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch { return []; }
+}
+
+export function toggleFavorite(item: MediaItem, kind: MediaKind) {
+  const current = readFavorites();
+  const id = item.imdb_id || item.id;
+  const matches = (value: MediaItem) => (value.imdb_id || value.id) === id && value.type === kind;
+  const next = current.some(matches) ? current.filter((value) => !matches(value)) : [{ ...item, type: kind }, ...current];
+  localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event("mw-favorites-change"));
 }
 
 export function imageUrl(value?: string): string | undefined {
@@ -338,8 +373,11 @@ export function updateWatchProgress(item: MediaItem, kind: MediaKind, progress: 
   writeWatchHistory(current);
 }
 
-export function removeWatchHistory(id: string, kind?: MediaKind) {
-  writeWatchHistory(readWatchHistory().filter((entry) => entry.id !== id || (kind && entry.kind !== kind)));
+export function removeWatchHistory(id: string, kind?: MediaKind, episode?: { season?: number; episode?: number }) {
+  writeWatchHistory(readWatchHistory().filter((entry) => {
+    if (entry.id !== id || (kind && entry.kind !== kind)) return true;
+    return episode ? entry.season !== episode.season || entry.episode !== episode.episode : false;
+  }));
 }
 
 export function clearWatchHistory() {

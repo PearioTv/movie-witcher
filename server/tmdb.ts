@@ -8,6 +8,8 @@ type TmdbTitle = {
   imdb_id?: string;
   title?: string;
   name?: string;
+  original_title?: string;
+  original_name?: string;
   overview?: string;
   release_date?: string;
   first_air_date?: string;
@@ -20,6 +22,7 @@ type TmdbTitle = {
   poster_path?: string | null;
   backdrop_path?: string | null;
   credits?: {
+    crew?: Array<{ name?: string; job?: string }>;
     cast?: Array<{
       id: number;
       name?: string;
@@ -28,6 +31,7 @@ type TmdbTitle = {
       order?: number;
     }>;
   };
+  videos?: { results?: Array<{ key?: string; site?: string; type?: string; official?: boolean }> };
 };
 
 type TmdbFindResponse = {
@@ -80,7 +84,7 @@ export async function resolveTmdbTitle(kind: TmdbKind, imdbId: string) {
   const found = findResult[source]?.[0];
   if (!found) return null;
 
-  const details = await tmdbRequest<TmdbTitle>(`/${kind === "series" ? "tv" : "movie"}/${found.id}?append_to_response=credits`, apiKey);
+  const details = await tmdbRequest<TmdbTitle>(`/${kind === "series" ? "tv" : "movie"}/${found.id}?append_to_response=credits,videos`, apiKey);
   const images = await tmdbRequest<TmdbImagesResponse>(`/${kind === "series" ? "tv" : "movie"}/${found.id}/images?include_image_language=en,null`, apiKey).catch(() => ({ logos: [] }));
   const preferredLogo = (images.logos || [])
     .filter((logo) => logo.file_path)
@@ -91,6 +95,7 @@ export async function resolveTmdbTitle(kind: TmdbKind, imdbId: string) {
     character: member.character || undefined,
     photo: imageUrl(member.profile_path, "w342"),
   })).filter((member) => member.name);
+  const trailer = (details.videos?.results || []).filter((video) => video.site === "YouTube" && video.type === "Trailer" && video.key).sort((a, b) => Number(Boolean(b.official)) - Number(Boolean(a.official)))[0];
 
   return {
     id: imdbId,
@@ -98,6 +103,10 @@ export async function resolveTmdbTitle(kind: TmdbKind, imdbId: string) {
     tmdb_id: String(details.id),
     tmdbId: String(details.id),
     name: details.title || details.name || found.title || found.name || imdbId,
+    originalTitle: details.original_title || details.original_name,
+    releaseDate: releaseDate || undefined,
+    director: (details.credits?.crew || []).filter((member) => member.job === "Director" && member.name).map((member) => member.name!),
+    trailerKey: trailer?.key,
     poster: imageUrl(details.poster_path, "w500"),
     background: imageUrl(details.backdrop_path, "w1280"),
     logo: imageUrl(preferredLogo?.file_path, "w500"),
