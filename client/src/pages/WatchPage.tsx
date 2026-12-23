@@ -40,6 +40,7 @@ export default function WatchPage() {
   const episodes = allEpisodes.filter((e) => e.season === season);
   const index = episode ? allEpisodes.findIndex((e) => e.id === episode.id) : -1;
   const { value: description, translating } = useLocalizedDescription(episode?.description || meta?.description);
+  const { value: episodeTitle } = useLocalizedDescription(episode?.title);
   const url = useMemo(() => {
     if (!meta) return null;
     const previous = readWatchHistory().find((entry) => entry.id === (meta.imdb_id || meta.id) && entry.kind === kind && entry.season === episode?.season && entry.episode === episode?.episode);
@@ -85,7 +86,7 @@ export default function WatchPage() {
       {loading && <div className="mw-player-skeleton" aria-label={t("watch.preparing")} />}
       {!loading && (error || !meta) && <div className="mw-notice"><Film size={22} /><p>{error || t("watch.failedGeneric")}</p></div>}
       {!loading && meta && <>
-        <div className="mw-watch__heading"><p className="mw-kicker">{t("watch.nowPlaying")}</p><h1>{meta.name}</h1>{episode && <p>{t("watch.season")} {episode.season} · {t("watch.episode")} {episode.episode}{episode.title && ` — ${episode.title}`}</p>}</div>
+        <div className="mw-watch__heading"><p className="mw-kicker">{t("watch.nowPlaying")}</p><h1>{meta.name}</h1>{episode && <p>{t("watch.season")} {episode.season} · {t("watch.episode")} {episode.episode}{episodeTitle && ` — ${episodeTitle}`}</p>}</div>
         {url ? <>
           <div className="mw-player">
             <iframe ref={frame} key={`${url}-${attempt}`} src={url} title={`${meta.name} — VidCore`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen onLoad={() => setFrameState("loaded")} onError={() => setFrameState("error")} />

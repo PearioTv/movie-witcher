@@ -13,10 +13,10 @@ body { font-family: "Manrope", "Segoe UI", Tahoma, system-ui, sans-serif; }
 ::selection { background: var(--mw-purple); color: white; }
 :where(a, button, input, select, summary):focus-visible { outline: 2px solid var(--mw-cyan); outline-offset: 3px; }
 .mw-app { min-height: 100vh; background: var(--mw-bg); color: #fff; }
-.mw-container { width: min(100% - 80px, 1480px); margin-inline: auto; }
+.mw-container { width: min(100% - 80px, 1840px); margin-inline: auto; }
 .mw-header { color: #fff; background: linear-gradient(to bottom, rgba(8,10,15,.72), transparent); }
 .mw-header--solid { background: rgba(12, 16, 24, .91); border-color: var(--mw-line); backdrop-filter: blur(20px); }
-.mw-header__inner { width: min(100% - 80px, 1480px); height: 76px; margin-inline: auto; display: flex; align-items: center; gap: clamp(20px, 3vw, 52px); }
+.mw-header__inner { width: min(100% - 80px, 1840px); height: 76px; margin-inline: auto; display: flex; align-items: center; gap: clamp(20px, 3vw, 52px); }
 .mw-brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; text-decoration: none; color: white; }
 .mw-brand__symbol { width: 40px; height: 40px; }
 .mw-brand__name { font-family: "Space Grotesk", "Segoe UI", sans-serif; font-size: 1.25rem; font-weight: 750; letter-spacing: -.065em; }

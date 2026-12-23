@@ -90,7 +90,7 @@ export default function DiscoverPage() {
       <SiteHeader />
       <main className="discover-page">
         <div className="discover-page__backdrop" aria-hidden="true" />
-        <section className="relative z-10 mx-auto max-w-[1480px] px-5 pb-9 pt-16 sm:px-8 lg:px-10 lg:pt-24">
+        <section className="relative z-10 mx-auto max-w-[1840px] px-5 pb-9 pt-16 sm:px-8 lg:px-10 lg:pt-24">
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div>
               <p className="eyebrow">{t("discover.eyebrow")}</p>
@@ -101,12 +101,12 @@ export default function DiscoverPage() {
           </div>
           <div className="discover-filters mt-9">
             <FilterSelect label={t("discover.sort")} value={sort} onChange={(value) => setSort(value as SortMode)} options={[{ value: "popular", label: t("discover.popular") }, { value: "rating", label: t("discover.highestRated") }, { value: "recent", label: t("discover.recent") }]} />
-            <FilterSelect label={t("discover.genre")} value={genre} onChange={setGenre} options={[{ value: "all", label: t("discover.allGenres") }, ...genres.map((value) => ({ value, label: value }))]} />
+            <FilterSelect label={t("discover.genre")} value={genre} onChange={setGenre} options={[{ value: "all", label: t("discover.allGenres") }, ...genres.map((value) => { const translated = t(`genre.${value}`); return { value, label: translated === `genre.${value}` ? value : translated }; })]} />
             <FilterSelect label={t("discover.year")} value={year} onChange={setYear} options={[{ value: "all", label: t("discover.allYears") }, ...years.map((value) => ({ value, label: value }))]} />
           </div>
         </section>
 
-        <section className="relative z-10 mx-auto max-w-[1480px] px-5 pb-24 sm:px-8 lg:px-10">
+        <section className="relative z-10 mx-auto max-w-[1840px] px-5 pb-24 sm:px-8 lg:px-10">
           <div className="mb-6 flex items-end justify-between border-b border-white/10 pb-4"><div><p className="eyebrow">{t("discover.catalogEyebrow")}</p><h2 className="mt-2 font-display text-2xl font-bold tracking-[-0.06em]">{visibleItems.length} {label}</h2></div><span className="text-xs text-[#77746f]">{t("discover.liveCatalog")}</span></div>
           {loading && <div className="flex min-h-64 items-center justify-center text-sm text-[#b8b4ac]"><span className="loading-orbit ml-3" /> {t("discover.loading")}</div>}
           {!loading && error && <div className="search-empty"><div><p className="search-empty__index">{t("discover.errorEyebrow")}</p><h2>{t("discover.failedTitle")}</h2><p>{error}</p></div></div>}

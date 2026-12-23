@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Info, Play, Sparkles, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, DollarSign, Info, Play, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 import SiteHeader from "@/components/SiteHeader";
 import MediaCard from "@/components/MediaCard";
 import { useLocale } from "@/contexts/LocaleContext";
-import { backdropUrl, detailPath, getAnimeCatalog, getCatalog, readWatchHistory, type MediaItem, type MediaKind, type WatchHistoryEntry } from "@/lib/stremio";
+import { backdropUrl, detailPath, getAnimeCatalog, getBoxOfficeCatalog, getCatalog, readWatchHistory, type MediaItem, type MediaKind, type WatchHistoryEntry } from "@/lib/stremio";
+import { useLocalizedDescription } from "@/hooks/useLocalizedDescription";
 
-type Rows = { movies: MediaItem[]; series: MediaItem[]; latest: MediaItem[]; rated: MediaItem[]; anime: MediaItem[] };
-const empty: Rows = { movies: [], series: [], latest: [], rated: [], anime: [] };
+type Rows = { movies: MediaItem[]; series: MediaItem[]; latest: MediaItem[]; anime: MediaItem[]; boxOffice: MediaItem[] };
+const empty: Rows = { movies: [], series: [], latest: [], anime: [], boxOffice: [] };
 
 export default function Home() {
   const { dir, t } = useLocale();
@@ -25,8 +26,8 @@ export default function Home() {
     const jobs: Array<[keyof Rows, Promise<MediaItem[]>]> = [
       ["movies", getCatalog("movie")], ["series", getCatalog("series")],
       ["latest", getCatalog("movie", { catalog: "year" })],
-      ["rated", getCatalog("movie", { catalog: "imdbRating" })],
       ["anime", getAnimeCatalog()],
+      ["boxOffice", getBoxOfficeCatalog()],
     ];
     Promise.all(jobs.map(async ([key, promise]) => {
       try {
@@ -37,10 +38,11 @@ export default function Home() {
     return () => { active = false; window.removeEventListener("mw-watch-history-change", sync); };
   }, []);
 
-  const featured = rows.movies.slice(0, 5);
+  const featured = rows.boxOffice.slice(0, 10);
   const item = featured[slide] || featured[0];
-  const rated = [...rows.rated].sort((a, b) => Number(b.imdbRating || 0) - Number(a.imdbRating || 0));
+  const { value: story, translating } = useLocalizedDescription(item?.description);
   const step = (n: number) => setSlide((current) => (current + n + featured.length) % featured.length);
+  const gross = item?.boxOfficeGross ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(item.boxOfficeGross) : "";
 
   return <div className="mw-app" dir={dir}>
     <SiteHeader />
@@ -50,14 +52,17 @@ export default function Home() {
         <div className="mw-hero__shade" />
         <div className="mw-hero__inner mw-container">
           <div className="mw-hero__copy" key={item?.id || "empty"}>
-            <p className="mw-kicker"><Sparkles size={15} />{t("home.featured")}</p>
+            <p className="mw-kicker"><Sparkles size={15} />{item?.boxOfficeRank ? `${t("home.boxOfficeTopTen")} · ${String(item.boxOfficeRank).padStart(2, "0")} / 10 · ${t("home.boxOfficeCountry")}` : t("home.boxOfficeUnavailable")}</p>
             <h1>{item?.name || t("home.libraryTitle")}</h1>
             {item && <div className="mw-meta">
-              {item.imdbRating && <span className="mw-meta__rating"><Star size={15} fill="currentColor" /> {item.imdbRating}</span>}
+              {gross && <span className="mw-meta__rating"><DollarSign size={15} /> {gross}</span>}
               <span>{String(item.year || item.releaseInfo || "—").slice(0, 4)}</span><i />
-              <span>{t("hero.movie")}</span>{item.genres?.slice(0, 3).map((genre) => <span className="mw-tag" key={genre}>{genre}</span>)}
+              <span>{t("hero.movie")}</span>
+              {item.boxOfficeNew && <span className="mw-tag">{t("home.boxOfficeNew")}</span>}
+              {item.boxOfficeDates && <span className="mw-tag">{item.boxOfficeDates}</span>}
+              {item.genres?.slice(0, 2).map((genre) => <span className="mw-tag" key={genre}>{t(`genre.${genre}`) === `genre.${genre}` ? genre : t(`genre.${genre}`)}</span>)}
             </div>}
-            <p className="mw-hero__description">{item?.description || t("home.catalogTagline")}</p>
+            {item?.description && <p className="mw-hero__description" aria-live="polite">{translating ? t("detail.translating") : story}</p>}
             <div className="mw-actions">
               {item ? <>
                 <Link href={`/watch/movie/${encodeURIComponent(item.imdb_id || item.id)}`} className="mw-button mw-button--primary"><Play size={17} fill="currentColor" />{t("hero.play")}</Link>
@@ -66,8 +71,8 @@ export default function Home() {
             </div>
           </div>
           {featured.length > 1 && <div className="mw-hero__controls">
-            <div className="mw-hero__dots">{featured.map((entry, index) => <button key={entry.id} type="button" aria-label={entry.name} aria-current={slide === index ? "true" : undefined} onClick={() => setSlide(index)} />)}</div>
             <div className="mw-hero__arrows"><button type="button" className="mw-icon-button" aria-label={t("nav.previous")} onClick={() => step(-1)}><ChevronLeft size={19} /></button><button type="button" className="mw-icon-button" aria-label={t("nav.next")} onClick={() => step(1)}><ChevronRight size={19} /></button></div>
+            <div className="mw-hero__dots" role="group" aria-label={t("home.boxOfficeTopTen")}>{featured.map((entry, index) => <button key={entry.id} type="button" aria-label={`${t("home.boxOfficeRank")} ${index + 1}: ${entry.name}`} aria-current={slide === index ? "true" : undefined} onClick={() => setSlide(index)} />)}</div>
           </div>}
         </div>
       </section>
@@ -87,7 +92,6 @@ export default function Home() {
         <ContentRail title={t("home.popularSeries")} items={rows.series} kind="series" href="/discover/series" loading={loading} />
         <ContentRail title={t("home.newReleases")} items={rows.latest} kind="movie" href="/discover/movies?catalog=year" loading={loading} />
         {(loading || rows.anime.length > 0) && <ContentRail title={t("home.trendingAnime")} items={rows.anime} kind="series" href="/discover/anime" loading={loading} />}
-        <ContentRail title={t("home.topRated")} items={rated} kind="movie" href="/discover/movies?catalog=imdbRating" loading={loading} />
         {failed && <p className="mw-notice">{t("home.catalogError")}</p>}
       </div>
     </main>

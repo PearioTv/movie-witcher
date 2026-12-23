@@ -67,7 +67,7 @@ export default function DetailPage() {
       <SiteHeader />
       <main className="detail-page">
         {backdrop && <div className="detail-page__backdrop" style={{ backgroundImage: `url(${backdrop})` }} aria-hidden="true" />}
-        <div className="relative z-10 mx-auto max-w-[1480px] px-5 pb-24 pt-8 sm:px-8 lg:px-10 lg:pt-12">
+        <div className="relative z-10 mx-auto max-w-[1840px] px-5 pb-24 pt-8 sm:px-8 lg:px-10 lg:pt-12">
           <Link href={kind === "series" ? "/discover/series" : "/discover/movies"} className="watch-back-link">{dir === "rtl" ? <ArrowRight size={16} /> : <ArrowLeft size={16} />} {t("detail.back")}</Link>
           {loading && <div className="flex min-h-[70vh] items-center justify-center text-sm text-[#c0bcb4]"><span className="loading-orbit ml-3" /> {t("detail.loading")}</div>}
           {!loading && error && <div className="search-empty mt-16"><Film size={22} className="text-[#8b5cf6]" /><div><h1>{t("detail.failedTitle")}</h1><p>{error}</p></div></div>}
@@ -78,7 +78,7 @@ export default function DetailPage() {
                 <div className="detail-hero__copy">
                   <p className="eyebrow">{isSeries ? t("detail.seriesEyebrow") : t("detail.movieEyebrow")}</p>
                   <h1 className="mt-4 font-display text-5xl font-bold tracking-[-0.08em] text-[#f8f3ed] sm:text-7xl">{meta.name}</h1>
-                  <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-medium text-[#b6b1aa]"><span className="inline-flex items-center gap-1.5 text-[#f2ece4]"><Star size={13} className="text-[#8b5cf6]" fill="currentColor" /> {meta.imdbRating || "—"}</span><span className="meta-divider" /><span>{meta.releaseInfo || meta.year || "—"}</span>{meta.runtime && <><span className="meta-divider" /><span className="inline-flex items-center gap-1"><Clock3 size={13} />{meta.runtime}</span></>}{meta.genres?.slice(0, 4).map((genreName) => <span className="genre-chip" key={genreName}>{genreName}</span>)}</div>
+                  <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-medium text-[#b6b1aa]"><span className="inline-flex items-center gap-1.5 text-[#f2ece4]"><Star size={13} className="text-[#8b5cf6]" fill="currentColor" /> {meta.imdbRating || "—"}</span><span className="meta-divider" /><span>{meta.releaseInfo || meta.year || "—"}</span>{meta.runtime && <><span className="meta-divider" /><span className="inline-flex items-center gap-1"><Clock3 size={13} />{meta.runtime}</span></>}{meta.genres?.slice(0, 4).map((genreName) => { const label = t(`genre.${genreName}`); return <span className="genre-chip" key={genreName}>{label === `genre.${genreName}` ? genreName : label}</span>; })}</div>
                   <p className="mt-7 max-w-3xl text-sm leading-7 text-[#c0bbb4] sm:text-[0.96rem]">{translating ? t("detail.translating") : localizedDescription || t("detail.noSynopsis")}</p>
                   <dl className="mw-detail-facts">
                     {meta.originalTitle && meta.originalTitle !== meta.name && <div><dt>{t("detail.original")}</dt><dd>{meta.originalTitle}</dd></div>}

@@ -40,6 +40,11 @@ export type MediaItem = {
   inProduction?: boolean;
   status?: string;
   imdbRating?: string;
+  boxOfficeRank?: number;
+  boxOfficeGross?: number;
+  boxOfficeDates?: string;
+  boxOfficeCountry?: string;
+  boxOfficeNew?: boolean;
   cast?: Array<CastMember | string>;
   links?: MediaLink[];
   videos?: Episode[];
@@ -76,10 +81,17 @@ export type WatchHistoryEntry = {
 const WATCH_HISTORY_KEY = "mw-watch-history";
 
 const CINEMETA_URL = "https://v3-cinemeta.strem.io";
+const BOX_OFFICE_URL = "https://filmgrail.com/embed/box-office/united-states.json";
+const TRANSLATION_CACHE_KEY = "mw-arabic-translation-cache";
 const translationCache = new Map<string, string>();
+try {
+  const stored = JSON.parse(localStorage.getItem(TRANSLATION_CACHE_KEY) || "{}") as Record<string, string>;
+  Object.entries(stored).forEach(([source, translated]) => translationCache.set(source, translated));
+} catch { /* start with an empty translation cache */ }
 const castPhotoCache = new Map<string, string | undefined>();
 const catalogCache = new Map<string, { expiresAt: number; value: MediaItem[] }>();
 const metaCache = new Map<string, { expiresAt: number; value: Promise<MediaItem> }>();
+let boxOfficeCache: { expiresAt: number; value: MediaItem[] } | undefined;
 const CATALOG_CACHE_TTL = 90_000;
 
 async function request<T>(path: string): Promise<T> {
@@ -115,6 +127,47 @@ export async function getCatalog(kind: MediaKind, options: { skip?: number; genr
   const data = await request<{ metas?: MediaItem[] }>(`/catalog/${kind}/${catalog}${extras.length ? `/${extras.join("&")}` : ""}.json`);
   const value = (data.metas ?? []).map(normalizeCatalogItem).filter(isUsableMediaItem);
   catalogCache.set(cacheKey, { expiresAt: Date.now() + CATALOG_CACHE_TTL, value });
+  return value;
+}
+
+type BoxOfficeChart = {
+  dates?: string;
+  name?: string;
+  rows?: Array<{ rank: number; title: string; gross: number; new?: boolean }>;
+};
+
+function comparableTitle(value: string) {
+  return value.toLowerCase().replace(/\s*\([^)]*anniversary[^)]*\)/gi, " ").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export async function getBoxOfficeCatalog(): Promise<MediaItem[]> {
+  if (boxOfficeCache && boxOfficeCache.expiresAt > Date.now()) return boxOfficeCache.value;
+  const response = await fetch(BOX_OFFICE_URL, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error("تعذر الوصول إلى قائمة شباك التذاكر الآن.");
+  const chart = await response.json() as BoxOfficeChart;
+  const rows = (chart.rows || []).slice(0, 10);
+  const items = await Promise.all(rows.map(async (row) => {
+    const candidates = await searchCatalog("movie", row.title).catch(() => []);
+    const wanted = comparableTitle(row.title);
+    const match = candidates.find((candidate) => comparableTitle(candidate.name) === wanted)
+      || candidates.find((candidate) => comparableTitle(candidate.name).startsWith(wanted));
+    if (!match) return null;
+
+    const id = match.imdb_id || match.id;
+    const details = await request<{ meta?: MediaItem }>(`/meta/movie/${encodeURIComponent(id)}.json`).catch(() => ({ meta: undefined }));
+    return normalizeCatalogItem({
+      ...match,
+      ...details.meta,
+      type: "movie",
+      boxOfficeRank: Number(row.rank),
+      boxOfficeGross: Number(row.gross),
+      boxOfficeDates: chart.dates || "",
+      boxOfficeCountry: chart.name || "United States and Canada",
+      boxOfficeNew: Boolean(row.new),
+    });
+  }));
+  const value = items.filter((item): item is MediaItem => item !== null);
+  if (value.length === 10) boxOfficeCache = { expiresAt: Date.now() + 60 * 60_000, value };
   return value;
 }
 
@@ -213,19 +266,53 @@ async function fetchMeta(kind: MediaKind, metaId: string): Promise<MediaItem> {
   };
 }
 
+function translationChunks(text: string) {
+  const chunks: string[] = [];
+  let chunk = "";
+  for (const word of text.trim().split(/\s+/)) {
+    const candidate = chunk ? `${chunk} ${word}` : word;
+    if (chunk && new TextEncoder().encode(candidate).length > 420) {
+      chunks.push(chunk);
+      chunk = word;
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
+function persistTranslation(cacheKey: string, translated: string) {
+  translationCache.set(cacheKey, translated);
+  while (translationCache.size > 150) translationCache.delete(translationCache.keys().next().value as string);
+  try {
+    localStorage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(Object.fromEntries(translationCache)));
+  } catch { /* keep the in-memory translation when storage is unavailable */ }
+}
+
 export async function translateText(text: string, target: "ar" | "en"): Promise<string> {
   const source = text.trim();
-  if (!source || target !== "ar") return text;
+  if (!source || target !== "ar" || /[\u0600-\u06ff]/.test(source)) return text;
   const cacheKey = `${target}:${source}`;
   const cached = translationCache.get(cacheKey);
   if (cached) return cached;
-  const endpoint = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(source)}&langpair=en%7C${target}`;
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(8_000) });
-  if (!response.ok) throw new Error("Translation unavailable");
-  const payload = await response.json() as { responseStatus?: number; responseData?: { translatedText?: string } };
-  const translated = payload.responseStatus === 200 ? payload.responseData?.translatedText || source : source;
-  translationCache.set(cacheKey, translated || source);
-  return translated || source;
+  try {
+    const chunks = await Promise.all(translationChunks(source).map(async (chunk) => {
+      const params = new URLSearchParams({ q: chunk, langpair: `en|${target}` });
+      const response = await fetch(`https://api.mymemory.translated.net/get?${params}`, { signal: AbortSignal.timeout(8_000) });
+      if (!response.ok) throw new Error("Translation unavailable");
+      const payload = await response.json() as { responseStatus?: number; quotaFinished?: boolean; responseData?: { translatedText?: string } };
+      const translated = payload.responseData?.translatedText?.trim();
+      if (payload.responseStatus !== 200 || payload.quotaFinished || !translated || /MYMEMORY WARNING/i.test(translated)) throw new Error("Translation unavailable");
+      return translated;
+    }));
+    const translated = chunks.join(" ").trim();
+    if (translated) {
+      persistTranslation(cacheKey, translated);
+      return translated;
+    }
+  } catch { /* leave the source text visible if translation is unavailable */ }
+  return text;
 }
 
 async function wikipediaPhoto(name: string): Promise<string | undefined> {
